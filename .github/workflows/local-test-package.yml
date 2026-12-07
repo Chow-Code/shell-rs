@@ -1,0 +1,46 @@
+name: Windows 本地测试包
+on:
+  push:
+    branches: [test/windows-package-pr202]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5db61e462895ea4a77dc87f58dedcf2ac794ae32
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: ilammy/setup-nasm@v1
+      - name: 编译桌面端、命令行和后台巡检服务
+        run: cargo build --locked --bin shellrs --bin shellrs-cli --bin shellrs-mcp
+      - name: 准备测试包
+        shell: pwsh
+        run: |
+          ./scripts/windows-conpty.ps1 target/debug
+          ./scripts/windows-runtime.ps1 target/debug
+          New-Item -ItemType Directory -Path dist
+          Copy-Item target/debug/shellrs.exe,target/debug/shellrs-cli.exe,target/debug/shellrs-mcp.exe,target/debug/conpty.dll,target/debug/OpenConsole.exe dist/
+          Copy-Item LICENSE dist/
+      - name: 验证测试包内的程序
+        shell: pwsh
+        run: |
+          $output = ./dist/shellrs-cli.exe open --help | Out-String
+          if ($LASTEXITCODE -ne 0 -or $output -notmatch 'open') { throw 'CLI help failed' }
+          $messages = @('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}','{"jsonrpc":"2.0","method":"notifications/initialized"}','{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}')
+          $replies = @($messages | ./dist/shellrs-mcp.exe --bastion package-test | ForEach-Object { $_ | ConvertFrom-Json })
+          if ($LASTEXITCODE -ne 0 -or $replies.Count -ne 2 -or $replies[0].result.protocolVersion -ne '2025-06-18') { throw 'MCP handshake failed' }
+          if (Compare-Object @('inspect_asset','list_assets') @($replies[1].result.tools.name)) { throw 'Unexpected tools' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShellRS-PR202-Windows-x64-5db61e4
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
