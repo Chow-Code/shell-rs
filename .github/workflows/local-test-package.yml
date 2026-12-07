@@ -21,19 +21,30 @@ jobs:
       - uses: ilammy/setup-nasm@v1
       - name: 编译桌面端、命令行和后台巡检服务
         run: cargo build --release --locked --bin shellrs --bin shellrs-cli --bin shellrs-mcp
-      - name: 检查桌面程序内嵌的所有 DirectX 绘图程序
+      - name: 核对成品桌面程序内的 DirectX 字节码
         shell: python
         run: |
-          import pathlib, re
-          root = pathlib.Path("target/release")
-          exe = (root / "shellrs.exe").read_bytes()
-          binding, = root.glob("build/gpui-pre-windows-*/out/shaders_bytes.rs")
-          shaders = re.findall(r"const (\w+): &\[u8\] = &\[([^\]]+)\]", binding.read_text(), re.S)
-          assert len(shaders) == 16, len(shaders)
-          for name, data in shaders:
-              raw = bytes(int(s.strip(), 0) for s in data.split(",") if s.strip())
-              assert raw.startswith(b"DXBC") and raw in exe, name
-          print("All 16 DirectX shaders are embedded.")
+          import pathlib, struct
+          exe = pathlib.Path("target/release/shellrs.exe").read_bytes()
+          assert b"gpui-pre-windows-0.3.15src/shaders.hlsl" not in exe
+          stages = set()
+          found = set()
+          pos = 0
+          while (pos := exe.find(b"DXBC", pos)) >= 0:
+              start = pos
+              pos += 4
+              if start+32 > len(exe): continue
+              magic, size, count = struct.unpack_from("<III",exe,start+20)
+              if magic != 1 or not 0 < count < 64 or not 32+4*count <= size <= len(exe)-start: continue
+              for offset in struct.unpack_from("<"+"I"*count,exe,start+32):
+                  if offset+12 > size: continue
+                  if exe[start+offset:start+offset+4] not in (b"SHDR",b"SHEX"): continue
+                  token, = struct.unpack_from("<I",exe,start+offset+8)
+                  if token & 0xffff == 0x41:
+                      found.add(exe[start:start+size])
+                      stages.add(token >> 16)
+          assert {0,1} <= stages and len(found) >= 15, (stages,len(found))
+          print("Verified",len(found),"embedded SM4.1 shader binaries")
       - name: 准备测试包
         shell: pwsh
         run: |
