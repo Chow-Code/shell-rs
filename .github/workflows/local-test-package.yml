@@ -61,7 +61,7 @@ jobs:
           $messages = @('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}','{"jsonrpc":"2.0","method":"notifications/initialized"}','{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}')
           $replies = @($messages | ./dist/shellrs-mcp.exe --bastion package-test | ForEach-Object { $_ | ConvertFrom-Json })
           if ($LASTEXITCODE -ne 0 -or $replies.Count -ne 2 -or $replies[0].result.protocolVersion -ne '2025-06-18') { throw 'MCP handshake failed' }
-          if (Compare-Object @('inspect_asset','list_assets') @($replies[1].result.tools.name)) { throw 'Unexpected tools' }
+          if (Compare-Object @('inspect_asset','list_assets','await_approval') @($replies[1].result.tools.name)) { throw 'Unexpected tools' }
       - uses: actions/upload-artifact@v4
         with:
           name: ShellRS-PR202-Windows-x64-release-4cd16bf
