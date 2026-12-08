@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e94780f386962c603ff7ddf183b0162e2d9e5b45
+          ref: 4cd16bf6ef6d93d0c2b69fd5feec24557dfcc9fb
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -64,7 +64,7 @@ jobs:
           if (Compare-Object @('inspect_asset','list_assets') @($replies[1].result.tools.name)) { throw 'Unexpected tools' }
       - uses: actions/upload-artifact@v4
         with:
-          name: ShellRS-PR202-Windows-x64-release-e94780f
+          name: ShellRS-PR202-Windows-x64-release-4cd16bf
           path: dist/
           if-no-files-found: error
           retention-days: 7
